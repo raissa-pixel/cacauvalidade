@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cacau Show Enterprise - Visão Computacional & Estoque</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/quagga/0.12.1/quagga.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@4/dist/tesseract.min.js"></script>
+
+<style>
+:root {
+  --primary: #4a2810;
+  --primary-light: #6b3e1e;
+  --accent: #8c531b;
+  --bg-dark: #f9f6f0;
+  --bg-card: #ffffff;
+  --bg-input: #f3ede6;
+  --border: #e2d7cb;
+  --text-main: #2d1a0e;
+  --text-muted: #7a6859;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
+  --shadow: 0 4px 20px rgba(74, 40, 16, 0.08);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
+
+/* CORREÇÃO DE ROLAGEM GERAL DA PÁGINA */
+html, body { 
+  height: 100%; 
+  overflow-x: hidden;
+  overflow-y: auto; 
+  background-color: var(--bg-dark); 
+  color: var(--text-main); 
+}
+
+body { display: flex; }
+
+/* CORREÇÃO DA SIDEBAR (LIBERA ROLAGEM SE A TELA FOR PEQUENA) */
+.sidebar { 
+  width: 260px; 
+  background: var(--bg-card); 
+  border-right: 1px solid var(--border); 
+  display: flex; 
+  flex-direction: column; 
+  padding: 24px 16px; 
+  position: fixed; 
+  top: 0;
+  bottom: 0;
+  left: 0;
+  height: 100vh; 
+  z-index: 10; 
+  overflow-y: auto; /* PERMITE ROLAR O MENU SE FALTAR ESPAÇO */
+}
+
+.brand { font-size: 18px; font-weight: 800; color: var(--primary); margin-bottom: 20px; }
+.user-badge { background: var(--bg-input); padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 700; color: var(--primary); margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; }
+
+.nav-list { display: flex; flex-direction: column; gap: 6px; list-style: none; padding-bottom: 20px; }
+.nav-item { padding: 12px 14px; border-radius: 10px; color: var(--text-muted); font-weight: 600; font-size: 13px; cursor: pointer; transition: 0.2s; white-space: nowrap; }
+.nav-item:hover { background: var(--bg-input); color: var(--primary); }
+.nav-item.active { background: var(--primary); color: #ffffff; }
+
+/* CORREÇÃO DO MAIN WRAPPER (LIBERA ROLAGEM VERTICAL COMPLETA) */
+.main-wrapper { 
+  margin-left: 260px; 
+  flex: 1; 
+  padding: 30px 40px; 
+  min-height: 100vh; 
+  overflow-y: auto; 
+}
+
+.top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; }
+.page-title h1 { font-size: 26px; font-weight: 800; color: var(--primary); }
+
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 18px; margin-bottom: 30px; }
+.stat-card { background: var(--bg-card); border: 1px solid var(--border); padding: 20px; border-radius: 14px; display: flex; justify-content: space-between; align-items: center; box-shadow: var(--shadow); }
+.stat-card .val { font-size: 28px; font-weight: 800; color: var(--primary); }
+
+.card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 25px; box-shadow: var(--shadow); }
+.card-title { font-size: 16px; font-weight: 700; color: var(--primary); margin-bottom: 20px; }
+
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label { font-size: 12px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+
+input, select { background: var(--bg-input); border: 1px solid var(--border); color: var(--text-main); padding: 12px; border-radius: 10px; outline: none; font-size: 14px; }
+
+.btn { padding: 12px 20px; border-radius: 10px; font-weight: 700; font-size: 14px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; justify-content: center; }
+.btn-accent { background: var(--primary); color: #ffffff; }
+.btn-accent:hover { background: var(--primary-light); }
+.btn-danger { background: #fee2e2; color: var(--danger); border: 1px solid #fca5a5; }
+
+table { width: 100%; border-collapse: collapse; text-align: left; }
+th { padding: 14px; font-size: 11px; text-transform: uppercase; color: var(--text-muted); border-bottom: 2px solid var(--border); }
+td { padding: 16px 14px; border-bottom: 1px solid var(--border); font-size: 14px; }
+
+code { background: var(--bg-input); padding: 4px 8px; border-radius: 6px; color: var(--primary); font-weight: 600; }
+.badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+.badge-ok { background: #dcfce7; color: var(--success); }
+.badge-warning { background: #fef3c7; color: var(--warning); }
+.badge-danger { background: #fee2e2; color: var(--danger); }
+
+.modal { display: none; position: fixed; inset: 0; background: rgba(45, 26, 14, 0.6); backdrop-filter: blur(4px); z-index: 1000; align-items: center; justify-content: center; }
+.modal.active { display: flex; }
+.modal-content { background: var(--bg-card); padding: 25px; border-radius: 20px; width: 90%; max-width: 500px; text-align: center; }
+
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+.only-operacional { display: block; }
+body.modo-paula .only-operacional { display: none !important; }
+</style>
+</head>
+
+<body>
+
+<!-- MODAL DE LOGIN -->
+<div id="modal-login" class="modal active" style="z-index: 2000;">
+  <div class="modal-content" style="max-width: 380px;">
+    <div style="font-size: 40px; margin-bottom: 10px;">🍫</div>
+    <h2 style="color: var(--primary); margin-bottom: 15px;">Acesso ao Sistema</h2>
+    <div class="form-group" style="margin-bottom: 15px; text-align: left;">
+      <label>Usuário</label>
+      <select id="login-perfil">
+        <option value="paula">Paula (Visão Geral + NFe XML)</option>
+        <option value="lais">Laís (Operacional)</option>
+        <option value="raissa">Raíssa (Operacional)</option>
+      </select>
+    </div>
+    <div class="form-group" style="margin-bottom: 20px; text-align: left;">
+      <label>Senha de Acesso</label>
+      <input type="password" id="login-senha" placeholder="Digite sua senha...">
+    </div>
+    <button class="btn btn-accent" style="width: 100%;" onclick="window.autenticarUsuario()">Entrar no Sistema</button>
+  </div>
+</div>
+
+<aside class="sidebar">
+  <div class="brand">🍫 CACAU ENTERPRISE</div>
+  <div class="user-badge">
+    <span id="label-user-role">Sessão: -</span>
+    <a href="#" onclick="window.location.reload()" style="color: var(--danger); text-decoration: none; font-weight:800;">Sair</a>
+  </div>
+
+  <ul class="nav-list">
+    <li class="nav-item active" onclick="window.nav('tab-dash', this)">📊 Painel & Validade</li>
+    <li class="nav-item" onclick="window.nav('tab-encomendas', this)">🎁 Encomendas & Lembretes</li>
+    <li class="nav-item" onclick="window.nav('tab-xml', this)">📄 Importador NFe</li>
+    <li class="nav-item" onclick="window.nav('tab-historico', this)">📜 Log de Auditoria</li>
+
+    <!-- Abas da Operação -->
+    <li class="nav-item only-operacional" onclick="window.nav('tab-lotes', this)">🏷️ Entrada de Lotes (com OCR)</li>
+    <li class="nav-item only-operacional" onclick="window.nav('tab-ia-foto', this)">📸 Auditoria por Foto (IA)</li>
+    <li class="nav-item only-operacional" onclick="window.nav('tab-conferencia', this)">🚚 Conferência de Carga</li>
+    <li class="nav-item only-operacional" onclick="window.nav('tab-bipar', this)">📷 Bipar / Auto-Cadastro</li>
+    <li class="nav-item only-operacional" onclick="window.nav('tab-produtos', this)">📦 Catálogo (DB)</li>
+  </ul>
+</aside>
+
+<main class="main-wrapper">
+  <div class="top-bar">
+    <div class="page-title">
+      <h1>Controle de Estoque Inteligente</h1>
+      <p>Nuvem Supabase • Visão Computacional & FEFO</p>
+    </div>
+    <button class="btn btn-accent only-operacional" onclick="window.abrirScanner()">📷 Bipar com Câmera</button>
+  </div>
+
+  <!-- 1. PAINEL PRINCIPAL -->
+  <div id="tab-dash" class="tab-content active">
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div><div style="font-size:12px;">TOTAL EM ESTOQUE</div><div class="val" id="st-total">0</div></div>
+        <div style="font-size:30px;">📦</div>
+      </div>
+      <div class="stat-card">
+        <div><div style="color:var(--warning); font-size:12px;">CRÍTICO (≤ 7 DIAS)</div><div class="val" id="st-critico" style="color:var(--warning)">0</div></div>
+        <div style="font-size:30px;">⚠️</div>
+      </div>
+      <div class="stat-card">
+        <div><div style="color:var(--danger); font-size:12px;">VENCIDOS REMOVIDOS</div><div class="val" id="st-vencidos" style="color:var(--danger)">0</div></div>
+        <div style="font-size:30px;">🚫</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Estoque Ordenado por Validade (FEFO)</div>
+      <table style="width:100%;">
+        <thead>
+          <tr>
+            <th>EAN</th>
+            <th>Produto</th>
+            <th>Lote</th>
+            <th>Validade</th>
+            <th>Qtd</th>
+            <th>Status</th>
+            <th class="col-acoes">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="tb-dashboard"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 2. CADASTRO DE LOTES COM OCR -->
+  <div id="tab-lotes" class="tab-content">
+    <div class="card">
+      <div class="card-title">🏷️ Registrar Lote de Produto</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Código EAN *</label>
+          <input type="text" id="lote-ean" placeholder="789...">
+        </div>
+        <div class="form-group">
+          <label>Número do Lote</label>
+          <input type="text" id="lote-num" placeholder="Ex: L1024">
+        </div>
+        <div class="form-group">
+          <label>Quantidade *</label>
+          <input type="number" id="lote-qtd" value="1" min="1">
+        </div>
+        <div class="form-group">
+          <label>Data de Validade *</label>
+          <input type="date" id="lote-validade">
+        </div>
+      </div>
+
+      <div style="margin-top: 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+        <button class="btn btn-accent" onclick="window.salvarNovoLote()">💾 Salvar Lote no Estoque</button>
+        <input type="file" id="ocr-camera" accept="image/*" capture="environment" style="display:none;" onchange="window.lerDataValidadeOCR(event)">
+        <button class="btn" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;" onclick="document.getElementById('ocr-camera').click()">
+          🔍 📸 Ler Data com Foto (OCR)
+        </button>
+      </div>
+      <div id="ocr-status" style="margin-top:12px; font-size:13px; font-weight:700;"></div>
+    </div>
+  </div>
+
+  <!-- 3. ENCOMENDAS -->
+  <div id="tab-encomendas" class="tab-content">
+    <div class="card only-operacional">
+      <div class="card-title">🎁 Registrar Nova Encomenda Pós-Datada</div>
+      <div class="form-grid">
+        <div class="form-group"><label>Nome do Cliente *</label><input type="text" id="enc-nome" placeholder="Ex: Mariane Barbosa"></div>
+        <div class="form-group"><label>WhatsApp / Telefone *</label><input type="text" id="enc-tel" placeholder="17999998888"></div>
+        <div class="form-group">
+          <label>Campanha *</label>
+          <select id="enc-campanha">
+            <option value="Páscoa">Páscoa</option>
+            <option value="Natal">Natal</option>
+            <option value="Outros">Outros / Corporativo</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Data da Retirada *</label><input type="date" id="enc-data"></div>
+        <div class="form-group"><label>Horário Estimado</label><input type="time" id="enc-hora"></div>
+        <div class="form-group"><label>Valor Total (R$) *</label><input type="number" id="enc-total" step="0.01" placeholder="150.00"></div>
+        <div class="form-group"><label>Sinal Pago (R$)</label><input type="number" id="enc-sinal" step="0.01" value="0.00"></div>
+        <button class="btn btn-accent" style="grid-column: span 2;" onclick="window.registrarEncomendaUI()">Salvar Encomenda</button>
+      </div>
+    </div>
+
+    <div class="card" style="border: 2px dashed var(--accent);">
+      <div class="card-title">🔔 Lembretes de Busca Agendada</div>
+      <button class="btn btn-accent" style="margin-bottom:15px;" onclick="window.carregarLembretesEncomendasUI()">🔄 Atualizar Lembretes</button>
+      <table>
+        <thead>
+          <tr>
+            <th>Cliente</th>
+            <th>Telefone</th>
+            <th>Campanha</th>
+            <th>Data e Hora</th>
+            <th>Ação</th>
+          </tr>
+        </thead>
+        <tbody id="tb-lembretes-encomendas"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 4. IMPORTADOR NFE XML -->
+  <div id="tab-xml" class="tab-content">
+    <div class="card">
+      <div class="card-title">📄 Importador Automático de NFe (.xml)</div>
+      <input type="file" id="xml-file" accept=".xml" style="margin-bottom: 15px;">
+      <br>
+      <button class="btn btn-accent" onclick="window.processarXML()">📥 Processar Arquivo XML</button>
+      <div id="xml-status" style="margin-top: 15px; font-weight: 600;"></div>
+    </div>
+  </div>
+
+  <!-- 5. AUDITORIA IA -->
+  <div id="tab-ia-foto" class="tab-content">
+    <div class="card" style="text-align: center; padding: 40px;">
+      <h3>📸 Auditoria de Prateleira por IA</h3>
+      <br>
+      <input type="file" id="input-foto-prateleira" accept="image/*" capture="environment" style="display:none" onchange="window.processarFotoPrateleira(event)">
+      <button class="btn btn-accent" onclick="document.getElementById('input-foto-prateleira').click()">📸 Tirar Foto da Prateleira</button>
+    </div>
+  </div>
+
+  <!-- 6. CONFERÊNCIA DE CARGA -->
+  <div id="tab-conferencia" class="tab-content">
+    <div class="card">
+      <div class="card-title">🚚 Conferência de Carga e Recebimento da Nota</div>
+      <div class="form-grid" style="margin-bottom: 20px;">
+        <div class="form-group">
+          <label>Bipar Código / EAN</label>
+          <input type="text" id="conf-ean-input" placeholder="Bipe aqui ou digite o EAN..." onkeyup="if(event.key==='Enter') window.adicionarConferenciaManual()">
+        </div>
+        <div class="form-group">
+          <label>Quantidade da Caixa</label>
+          <input type="number" id="conf-qtd-input" value="1" min="1">
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 12px; margin-bottom: 25px; flex-wrap: wrap;">
+        <button class="btn btn-accent" onclick="window.adicionarConferenciaManual()">➕ Conferir Item</button>
+        <button class="btn" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;" onclick="window.abrirScanner()">📷 Abrir Câmera para Bipar</button>
+        <button class="btn btn-danger" onclick="window.limparConferencia()">🧹 Limpar Lista</button>
+      </div>
+
+      <div style="border-top: 1px solid var(--border); padding-top: 20px;">
+        <h4 style="color: var(--primary); margin-bottom: 15px;">Itens Conferidos no Recebimento:</h4>
+        <table>
+          <thead>
+            <tr>
+              <th>EAN</th>
+              <th>Qtd Conferida</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tb-conferencia-lista">
+            <tr><td colspan="3" style="text-align:center;">Nenhum item bipado até o momento.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. BIPAR / AUTO-CADASTRO -->
+  <div id="tab-bipar" class="tab-content">
+    <div class="card">
+      <div class="card-title">📷 Bipar Código de Barras / Leitor de Câmera</div>
+      <div id="interactive" class="viewport" style="width: 100%; max-width: 500px; height: 300px; overflow: hidden; background: #000; margin: 0 auto; border-radius: 12px;"></div>
+    </div>
+  </div>
+
+  <!-- 8. CATÁLOGO -->
+  <div id="tab-produtos" class="tab-content">
+    <div class="card">
+      <div class="card-title">📦 Catálogo Geral de Produtos Cadastrados</div>
+      <table>
+        <thead><tr><th>EAN</th><th>Nome do Produto</th><th>Preço Base</th></tr></thead>
+        <tbody id="tb-produtos"><tr><td colspan="3" style="text-align:center;">Carregando catálogo...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 9. LOGS -->
+  <div id="tab-historico" class="tab-content">
+    <div class="card">
+      <div class="card-title">📜 Log de Auditoria do Sistema</div>
+      <table>
+        <thead><tr><th>Data/Hora</th><th>Tipo</th><th>Produto</th><th>Lote</th><th>Qtd</th><th>Motivo</th></tr></thead>
+        <tbody id="tb-logs"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script>
+(function() {
+  const SUPABASE_URL = 'https://towavxeajasatiilsxot.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_ZR1nC8RC_YXujQwqMJg_-Q_8wtxlbbK';
+  
+  const CREDENCIAIS = { paula: 'paula123', lais: 'lais123', raissa: 'raissa123' };
+  let usuarioLogado = null;
+  let db = null;
+  let itensConferidos = {};
+
+  function getDB() {
+    if (!db && window.supabase) db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    return db;
+  }
+
+  window.autenticarUsuario = function() {
+    const usuario = document.getElementById('login-perfil').value;
+    const senha = document.getElementById('login-senha').value.trim();
+
+    if (senha === CREDENCIAIS[usuario]) {
+      usuarioLogado = usuario;
+      document.getElementById('modal-login').classList.remove('active');
+      
+      if (usuarioLogado === 'paula') {
+        document.body.classList.add('modo-paula');
+        document.getElementById('label-user-role').innerText = 'Paula (Visão Geral)';
+      } else {
+        document.body.classList.remove('modo-paula');
+        document.getElementById('label-user-role').innerText = (usuarioLogado === 'lais' ? 'Laís' : 'Raíssa') + ' (Equipe)';
+      }
+
+      window.carregarDashboard();
+    } else {
+      alert('Senha incorreta!');
+    }
+  };
+
+  window.nav = function(tabId, el) {
+    document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+    
+    const targetTab = document.getElementById(tabId);
+    if (targetTab) targetTab.classList.add('active');
+    if (el && el.classList) el.classList.add('active');
+
+    if (tabId === 'tab-dash') window.carregarDashboard();
+  };
+
+  window.adicionarConferenciaManual = function() {
+    const input = document.getElementById('conf-ean-input');
+    const qtdInput = document.getElementById('conf-qtd-input');
+    const ean = input.value.trim();
+    const qtd = parseInt(qtdInput.value) || 1;
+
+    if (!ean) return alert('Digite ou bipe um código EAN!');
+
+    itensConferidos[ean] = (itensConferidos[ean] || 0) + qtd;
+    input.value = '';
+    qtdInput.value = '1';
+    window.renderizarConferencia();
+  };
+
+  window.renderizarConferencia = function() {
+    const tb = document.getElementById('tb-conferencia-lista');
+    tb.innerHTML = '';
+    const chaves = Object.keys(itensConferidos);
+
+    if (chaves.length === 0) {
+      tb.innerHTML = '<tr><td colspan="3" style="text-align:center;">Nenhum item bipado até o momento.</td></tr>';
+      return;
+    }
+
+    chaves.forEach(ean => {
+      tb.innerHTML += `<tr><td><code>${ean}</code></td><td><strong>${itensConferidos[ean]}</strong> un</td><td><span class="badge badge-ok">OK / Conferido</span></td></tr>`;
+    });
+  };
+
+  window.limparConferencia = function() {
+    itensConferidos = {};
+    window.renderizarConferencia();
+  };
+
+  window.salvarNovoLote = async function() {
+    if (usuarioLogado === 'paula') return alert('Acesso restrito.');
+    const ean = document.getElementById('lote-ean').value.trim();
+    const lote = document.getElementById('lote-num').value.trim();
+    const qtd = parseInt(document.getElementById('lote-qtd').value) || 1;
+    const validade = document.getElementById('lote-validade').value;
+
+    if (!ean || !validade) return alert('Preencha EAN e Validade!');
+
+    const client = getDB();
+    const { error } = await client.from('lotes').insert([{ ean, lote, qtd, validade }]);
+
+    if (error) alert('Erro: ' + error.message);
+    else {
+      alert('Lote registrado!');
+      window.nav('tab-dash');
+    }
+  };
+
+  window.carregarDashboard = async function() {
+    const client = getDB();
+    const tb = document.getElementById('tb-dashboard');
+    if (!tb || !client) return;
+
+    tb.innerHTML = `<tr><td colspan="7" style="text-align:center;">Carregando...</td></tr>`;
+
+    const { data: lotes } = await client.from('lotes').select('*');
+    const { data: prods } = await client.from('produtos').select('*');
+
+    tb.innerHTML = '';
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+
+    let totalQtd = 0, critico = 0, vencidos = 0;
+
+    if (!lotes || lotes.length === 0) {
+      tb.innerHTML = `<tr><td colspan="7" style="text-align:center;">Nenhum produto em estoque.</td></tr>`;
+      return;
+    }
+
+    lotes.sort((a, b) => new Date(a.validade + 'T00:00:00') - new Date(b.validade + 'T00:00:00'));
+
+    for (const item of lotes) {
+      const p = (prods || []).find(x => String(x.ean).trim() === String(item.ean).trim()) || { nome: 'Produto Cadastrado' };
+      const numLote = item.lote || item.loteNum || 'Padrão';
+      const venc = new Date(item.validade + 'T00:00:00');
+      const diffDias = Math.ceil((venc - hoje) / (1000 * 60 * 60 * 24));
+
+      if (diffDias < 0) {
+        if (usuarioLogado !== 'paula') await client.from('lotes').delete().eq('id', item.id);
+        vencidos++;
+        continue;
+      }
+
+      totalQtd += Number(item.qtd || 0);
+
+      let badge = `<span class="badge badge-ok">${diffDias} dias</span>`;
+      if (diffDias <= 7) {
+        badge = `<span class="badge badge-warning">Atenção: ${diffDias} dias</span>`;
+        critico++;
+      }
+
+      const dataFormatada = item.validade ? item.validade.split('-').reverse().join('/') : '-';
+
+      tb.innerHTML += `<tr>
+        <td><code>${item.ean}</code></td>
+        <td><strong>${p.nome}</strong></td>
+        <td>${numLote}</td>
+        <td><strong>${dataFormatada}</strong></td>
+        <td><strong>${item.qtd}</strong> un</td>
+        <td>${badge}</td>
+        <td><button class="btn btn-danger" onclick="window.deletarLote(${item.id})">Remover</button></td>
+      </tr>`;
+    }
+
+    document.getElementById('st-total').innerText = totalQtd;
+    document.getElementById('st-critico').innerText = critico;
+    document.getElementById('st-vencidos').innerText = vencidos;
+  };
+
+  window.deletarLote = async function(id) {
+    if (confirm('Remover lote?')) {
+      await getDB().from('lotes').delete().eq('id', id);
+      window.carregarDashboard();
+    }
+  };
+
+  window.abrirScanner = function() {
+    window.nav('tab-bipar');
+    if (typeof Quagga !== 'undefined') {
+      Quagga.init({
+        inputStream: { name: "Live", type: "LiveStream", target: document.querySelector('#interactive') },
+        decoder: { readers: ["ean_reader", "code_128_reader"] }
+      }, function(err) {
+        if (!err) Quagga.start();
+      });
+    }
+  };
+})();
+</script>
+</body>
+</html>
