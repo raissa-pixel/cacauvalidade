@@ -30,7 +30,6 @@
 
 * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Plus Jakarta Sans', sans-serif; }
 
-/* CORREÇÃO DE ROLAGEM GERAL DA PÁGINA */
 html, body { 
   height: 100%; 
   overflow-x: hidden;
@@ -41,7 +40,6 @@ html, body {
 
 body { display: flex; }
 
-/* CORREÇÃO DA SIDEBAR (LIBERA ROLAGEM SE A TELA FOR PEQUENA) */
 .sidebar { 
   width: 260px; 
   background: var(--bg-card); 
@@ -55,7 +53,7 @@ body { display: flex; }
   left: 0;
   height: 100vh; 
   z-index: 10; 
-  overflow-y: auto; /* PERMITE ROLAR O MENU SE FALTAR ESPAÇO */
+  overflow-y: auto; 
 }
 
 .brand { font-size: 18px; font-weight: 800; color: var(--primary); margin-bottom: 20px; }
@@ -66,7 +64,6 @@ body { display: flex; }
 .nav-item:hover { background: var(--bg-input); color: var(--primary); }
 .nav-item.active { background: var(--primary); color: #ffffff; }
 
-/* CORREÇÃO DO MAIN WRAPPER (LIBERA ROLAGEM VERTICAL COMPLETA) */
 .main-wrapper { 
   margin-left: 260px; 
   flex: 1; 
@@ -287,6 +284,9 @@ body.modo-paula .only-operacional { display: none !important; }
   <div id="tab-xml" class="tab-content">
     <div class="card">
       <div class="card-title">📄 Importador Automático de NFe (.xml)</div>
+      <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 15px;">
+        Selecione o arquivo XML de Nota Fiscal emitido pela fábrica da Cacau Show.
+      </p>
       <input type="file" id="xml-file" accept=".xml" style="margin-bottom: 15px;">
       <br>
       <button class="btn btn-accent" onclick="window.processarXML()">📥 Processar Arquivo XML</button>
@@ -420,6 +420,80 @@ body.modo-paula .only-operacional { display: none !important; }
     if (el && el.classList) el.classList.add('active');
 
     if (tabId === 'tab-dash') window.carregarDashboard();
+  };
+
+  /* FUNÇÃO DE IMPORTAÇÃO AUTOMÁTICA DE NFE XML */
+  window.processarXML = async function() {
+    const fileInput = document.getElementById('xml-file');
+    const statusDiv = document.getElementById('xml-status');
+
+    if (!fileInput.files || fileInput.files.length === 0) {
+      return alert('Por favor, selecione um arquivo XML!');
+    }
+
+    const file = fileInput.files[0];
+    statusDiv.style.color = 'var(--primary)';
+    statusDiv.innerHTML = '⏳ Lendo e processando arquivo XML...';
+
+    const reader = new FileReader();
+    reader.onload = async function(e) {
+      try {
+        const xmlText = e.target.result;
+        const parser = new DOMParser();
+        const xmlDoc = parser.parseFromString(xmlText, "text/xml");
+
+        const detList = xmlDoc.getElementsByTagName('det');
+        if (detList.length === 0) {
+          statusDiv.style.color = 'var(--danger)';
+          statusDiv.innerHTML = '❌ O arquivo enviado não é um XML de NFe válido!';
+          return;
+        }
+
+        const client = getDB();
+        let itensImportados = 0;
+
+        for (let i = 0; i < detList.length; i++) {
+          const prod = detList[i].getElementsByTagName('prod')[0];
+          if (!prod) continue;
+
+          const ean = prod.getElementsByTagName('cEAN')[0]?.textContent || '';
+          const nome = prod.getElementsByTagName('xProd')[0]?.textContent || 'Produto NFe';
+          const qtd = Math.round(parseFloat(prod.getElementsByTagName('qCom')[0]?.textContent || '1'));
+          const vUnCom = parseFloat(prod.getElementsByTagName('vUnCom')[0]?.textContent || '0');
+
+          // Tenta extrair lote e validade da tag <rastro>
+          const rastro = prod.getElementsByTagName('rastro')[0];
+          let lote = 'NFe-' + Math.floor(Math.random() * 8999 + 1000);
+          let validade = new Date(Date.now() + 180*24*60*60*1000).toISOString().split('T')[0];
+
+          if (rastro) {
+            const nLote = rastro.getElementsByTagName('nLote')[0]?.textContent;
+            const dVal = rastro.getElementsByTagName('dVal')[0]?.textContent;
+            if (nLote) lote = nLote;
+            if (dVal) validade = dVal;
+          }
+
+          if (ean && ean !== 'SEM GTIN') {
+            // Garante que o produto existe na tabela de produtos
+            await client.from('produtos').upsert([{ ean, nome, preco: vUnCom }], { onConflict: 'ean' });
+            // Insere o lote no estoque
+            await client.from('lotes').insert([{ ean, lote, qtd, validade }]);
+            itensImportados++;
+          }
+        }
+
+        statusDiv.style.color = 'var(--success)';
+        statusDiv.innerHTML = `✅ Sucesso! <strong>${itensImportados}</strong> itens da nota fiscal foram importados diretamente para o estoque.`;
+        window.carregarDashboard();
+
+      } catch (err) {
+        console.error(err);
+        statusDiv.style.color = 'var(--danger)';
+        statusDiv.innerHTML = '❌ Erro ao ler a estrutura do arquivo XML.';
+      }
+    };
+
+    reader.readAsText(file);
   };
 
   window.adicionarConferenciaManual = function() {
